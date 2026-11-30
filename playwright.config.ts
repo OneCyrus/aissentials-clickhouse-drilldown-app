@@ -4,8 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
  * Runs the end-to-end specs against the stack in docker-compose.yaml: Grafana with this app,
  * provisioned with a ClickHouse data source, on a deterministically seeded OpenTelemetry database.
  * Start it with `npm run e2e:up`, then run the specs with `npm run e2e`.
- * GRAFANA_URL points the specs at another instance; GRAFANA_USER/GRAFANA_PASSWORD log in to one
- * that does not allow anonymous access.
+ * GRAFANA_URL points the specs at another instance, which must allow anonymous access.
  */
 const baseURL = process.env.GRAFANA_URL ?? 'http://localhost:3000';
 
