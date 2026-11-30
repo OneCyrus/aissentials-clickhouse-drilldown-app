@@ -50,7 +50,8 @@ export async function getEntries() {
 
   const plugins = await Promise.all(
     pluginsJson.map((pluginJson) => {
-      const folder = path.dirname(pluginJson);
+      // glob patterns need forward slashes, path.dirname gives backslashes on Windows
+      const folder = path.dirname(pluginJson).split(path.sep).join('/');
       return glob(`${folder}/module.{ts,tsx,js,jsx}`, { absolute: true });
     })
   );
