@@ -8,7 +8,23 @@ npm run dev          # build in watch mode into dist/
 npm run typecheck && npm run lint && npm run test:ci && npm run build
 ```
 
-`docker compose up` starts Grafana with the ClickHouse data source and `dist/` mounted as the app.
+`npm run e2e:up` builds the app and starts Grafana with the ClickHouse data source and `dist/` mounted as the app (see below).
+
+## Testing
+
+Behavior is tested in a browser against a real Grafana and ClickHouse; pure logic is tested in Jest. Most bugs show up as a panel without data, so a unit test that stubs the query would have to be told what the real answer is — and then breaks on every refactor. Write the browser test instead.
+
+```bash
+npm run e2e:up       # build, then docker compose up (Grafana on :3000, ClickHouse on :8123)
+npm run e2e          # Playwright, from e2e/
+npm run e2e:down     # stop and delete the volumes
+```
+
+`e2e/` holds one spec per exploration plus the app shell. They open the app with an explicit `var-ds` and time range (`openExploration` in `e2e/helpers.ts`) and assert on rendered values: the metric tiles, the seeded log lines, the trace drawer. `docker/clickhouse/init/02-seed.sql` is what they assert on; change the seed and `SEED` in `e2e/helpers.ts` together. `watchQueryFailures` fails a test when the app sends a query that errors, which is the most common symptom of a wrong SQL edit.
+
+Keep in Jest what a browser cannot see: SQL builders (`sql.test.ts`), the JSON/Map attribute shapes no seed covers, data source lookup fallbacks, URL state, and stale-response races (`queryCost.test.ts`, `robustness.test.ts`).
+
+`data-load-state="loading"` on `<LoadStatus>` is what `waitForLoad` waits on, so a page settles without sleeps.
 
 ## Loading data: one state machine per load
 
@@ -56,4 +72,4 @@ Every asynchronous load (a list, a tab's data, a count) follows the same rules, 
 await page.waitForFunction(() => !document.querySelector('[data-load-state="loading"]'));
 ```
 
-The tests in `src/__tests__/*Load*.test.ts` run the real scene classes with `runSql` stubbed. Use them as a template when you add a load.
+The tests in `e2e/` drive the real page, so a load is covered by asserting on what it renders. Use `waitForLoad` from `e2e/helpers.ts` when you add one.

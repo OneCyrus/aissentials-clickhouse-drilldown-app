@@ -31,7 +31,8 @@ import {
   errorMessage,
 } from '../shared';
 import { detectedKeysSql, FILTERS, keyDisplayName, levelOrder, LineFilter, SERVICE_KEY, VAR_FIELDS } from './sql';
-import type { LogsExploration, Visualization } from './LogsExploration';
+import type { LogsExploration } from './LogsExploration';
+import type { Visualization } from './details';
 
 export const ALL = '$__all';
 

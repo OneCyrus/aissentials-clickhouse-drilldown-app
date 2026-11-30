@@ -9,6 +9,9 @@
   "scripts": {
     "build": "webpack -c ./webpack.config.ts --env production",
     "dev": "webpack -w -c ./webpack.config.ts --env development",
+    "e2e": "playwright test",
+    "e2e:up": "npm run build && docker compose up -d --wait",
+    "e2e:down": "docker compose down -v",
     "lint": "eslint --cache .",
     "lint:fix": "npm run lint -- --fix && prettier --write --list-different .",
     "prettier:check": "prettier --check --list-different=false --log-level=warn \"**/*.{ts,tsx,md,json,js,mjs}\"",
@@ -16,6 +19,7 @@
     "test": "jest --watch --onlyChanged",
     "test:ci": "jest --passWithNoTests --maxWorkers 4",
     "typecheck": "tsc --noEmit",
+    "typecheck:e2e": "tsc -p tsconfig.e2e.json",
     "sign": "npx --package=@grafana/sign-plugin@4.0.0 -- sign-plugin"
   },
   "author": "AIssentials",
@@ -23,6 +27,7 @@
   "devDependencies": {
     "@grafana/eslint-config": "8.2.0",
     "@grafana/tsconfig": "2.2.0",
+    "@playwright/test": "1.65.1",
     "@stylistic/eslint-plugin-ts": "4.4.1",
     "@swc/core": "1.15.43",
     "@swc/jest": "0.2.39",

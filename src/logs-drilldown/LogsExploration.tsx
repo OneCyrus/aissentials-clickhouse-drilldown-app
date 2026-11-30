@@ -2,13 +2,9 @@ import React from 'react';
 import { DataFrame, LoadingState } from '@grafana/data';
 import {
   AdHocFiltersVariable,
-  PanelBuilders,
-  SceneByFrameRepeater,
-  SceneComponentProps,
   SceneCSSGridLayout,
+  SceneComponentProps,
   SceneDataNode,
-  SceneFlexItem,
-  SceneFlexLayout,
   SceneObject,
   SceneObjectBase,
   SceneObjectState,
@@ -16,10 +12,8 @@ import {
   SceneObjectUrlValues,
   TextBoxVariable,
   VariableDependencyConfig,
-  VizPanel,
   sceneGraph,
 } from '@grafana/scenes';
-import { Button, IconButton } from '@grafana/ui';
 import { VAR_DATASOURCE, VAR_FILTERS } from '../constants';
 import { tileLines, tileVolume } from './landing';
 import {
@@ -31,18 +25,12 @@ import {
   DONE,
   interpolate,
   LatestRequest,
-  levelColors,
   LoadState,
   loadFailed,
   LOADING,
-  panelQueryRunner,
-  queryRunner,
   runSql,
   SeriesSort,
-  seriesName,
   SignalSource,
-  splitSeriesData,
-  sqlQuery,
   store,
   errorMessage,
   oneOf,
@@ -57,7 +45,6 @@ import {
   landingVolumeSql,
   detectedKeysSql,
   FILTERS,
-  keyDisplayName,
   levelsSql,
   LineFilter,
   validLineFilters,
@@ -71,20 +58,13 @@ import {
   VAR_LEVELS,
   VAR_LINE_FILTERS,
   VAR_PATTERNS,
-  volumeByLevelSql,
-  volumeByValueSql,
 } from './sql';
-import { namedSeries, stackedBars } from './panels';
 import { PatternsScene } from './PatternsScene';
 import { ALL, ServiceDetails, ServiceSelection } from './LogsExplorationView';
+import { breakdownPanel, DetectedKey, logsTabPanel, Visualization } from './details';
+import { landingTile } from './tiles';
 
 type View = 'logs' | 'labels' | 'fields' | 'patterns';
-export type Visualization = 'logs' | 'table';
-
-interface DetectedKey {
-  key: string;
-  cardinality: number;
-}
 
 interface LogsExplorationState extends SceneObjectState {
   /** Landing page tab: the label whose values are listed. */
@@ -366,52 +346,14 @@ export class LogsExploration extends SceneObjectBase<LogsExplorationState> {
       const linesData = new SceneDataNode({ data: { state: LoadingState.Loading, series: [], timeRange } });
       volumes.set(value, volumeData);
       lines.set(value, linesData);
-      const volume = stackedBars(namedSeries(volumeData, true), 'right')
-        .setTitle(value)
-        .setHeaderActions(
-          <>
-            <IconButton
-              key="favorite"
-              name={favorites.includes(value) ? 'favorite' : 'star'}
-              tooltip={favorites.includes(value) ? 'Remove from favorites' : 'Add to favorites'}
-              onClick={() => this.toggleFavorite(value)}
-            />
-            <Button
-              key="include"
-              size="sm"
-              variant="secondary"
-              fill="outline"
-              tooltip={`Add ${value} to filters`}
-              onClick={() => this.includeLabelValue(value)}
-            >
-              Include
-            </Button>
-            <Button
-              key="show"
-              size="sm"
-              variant="primary"
-              tooltip={`View logs for ${value}`}
-              onClick={() => this.showLogs(value)}
-            >
-              Show logs
-            </Button>
-          </>
-        )
-        .build();
-      const logs = PanelBuilders.logs()
-        .setTitle('')
-        .setHoverHeader(true)
-        .setData(linesData)
-        .setOption('showTime', true)
-        .setOption('enableLogDetails', false)
-        .build();
-      return new SceneFlexLayout({
-        direction: 'row',
-        height: 200,
-        children: [
-          new SceneFlexItem({ width: '40%', minWidth: 350, body: volume }),
-          new SceneFlexItem({ minWidth: 300, body: logs }),
-        ],
+      return landingTile({
+        value,
+        favorite: favorites.includes(value),
+        volume: volumeData,
+        lines: linesData,
+        onToggleFavorite: () => this.toggleFavorite(value),
+        onInclude: () => this.includeLabelValue(value),
+        onShowLogs: () => this.showLogs(value),
       });
     });
     this.setState({
@@ -613,152 +555,22 @@ export class LogsExploration extends SceneObjectBase<LogsExplorationState> {
   }
 
   private buildLogsTab(source: SignalSource): SceneObject {
-    const volume = stackedBars(
-      namedSeries(queryRunner([sqlQuery('A', volumeByLevelSql(source, ALL_FILTERS))], 150), true)
-    )
-      .setTitle('Log volume')
-      .build();
-    const lines =
-      this.state.visualization === 'table'
-        ? PanelBuilders.table()
-            .setTitle('Logs')
-            .setData(
-              queryRunner([
-                sqlQuery(
-                  'A',
-                  `SELECT timestamp AS "Time", level AS "level", body AS "Line", labels AS "Attributes" ` +
-                    `FROM (${logLinesSql(source, ALL_FILTERS)}) ORDER BY "Time" DESC`,
-                  Format.Table
-                ),
-              ])
-            )
-            .build()
-        : PanelBuilders.logs()
-            .setTitle('Logs')
-            .setData(queryRunner([sqlQuery('A', logLinesSql(source, ALL_FILTERS), Format.Logs)]))
-            .setOption('showTime', true)
-            .setOption('wrapLogMessage', true)
-            .setOption('enableLogDetails', true)
-            .setOption('enableInfiniteScrolling', false)
-            .setOption('sortOrder', 'Descending' as never)
-            .build();
-    return new SceneFlexLayout({
-      direction: 'column',
-      children: [
-        // Fixed heights: the page scrolls, so a flex item without one would collapse to nothing.
-        new SceneFlexItem({ minHeight: 160, height: '20vh', body: volume }),
-        new SceneFlexItem({ minHeight: 420, height: 'calc(100vh - 400px)', body: lines }),
-      ],
-    });
+    return logsTabPanel(source, this.state.visualization);
   }
 
   private buildBreakdown(source: SignalSource, view: 'labels' | 'fields'): SceneObject {
     const by = view === 'labels' ? this.state.labelBy : this.state.fieldBy;
-    const keys = (view === 'labels' ? this.state.labels : this.state.fields).filter(
-      (k) => !(view === 'labels' && k.key === this.state.primaryLabel)
-    );
-    if (by === ALL) {
-      // Overview: one stacked bar chart per key, the level first, then alphabetical.
-      const ordered = [...keys].sort((a, b) =>
-        a.key === 'level' ? -1 : b.key === 'level' ? 1 : a.key.localeCompare(b.key)
-      );
-      return new SceneCSSGridLayout({
-        templateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-        autoRows: '200px',
-        isLazy: true,
-        children: ordered.map(({ key, cardinality }) =>
-          stackedBars(
-            namedSeries(
-              panelQueryRunner([sqlQuery('A', volumeByValueSql(source, key, ALL_FILTERS, 20))], 80),
-              key === 'level'
-            ),
-            'hidden'
-          )
-            .setTitle(keyDisplayName(key))
-            .setDescription(`${cardinality} distinct value${cardinality === 1 ? '' : 's'}`)
-            .setHeaderActions(
-              <Button
-                size="sm"
-                variant="secondary"
-                aria-label={`Select ${keyDisplayName(key)}`}
-                tooltip={`View breakdown of values for ${keyDisplayName(key)}`}
-                onClick={() => this.setView(view === 'labels' ? { labelBy: key } : { fieldBy: key })}
-              >
-                Select
-              </Button>
-            )
-            .build()
-        ),
-      });
-    }
-    // One key: a summary of all values, then one panel per value with Include / Exclude.
-    const runner = queryRunner([sqlQuery('A', volumeByValueSql(source, by, ALL_FILTERS, 0))], 80);
-    const summary = stackedBars(
-      namedSeries(queryRunner([sqlQuery('A', volumeByValueSql(source, by, ALL_FILTERS, 20))], 150), by === 'level'),
-      'right'
-    )
-      .setTitle(keyDisplayName(by))
-      .build();
-    const repeater = new SceneByFrameRepeater({
-      $data: splitSeriesData(
-        runner,
-        () => this.state.sort,
-        () => this.state.valueSearch
-      ),
-      body: new SceneCSSGridLayout({
-        templateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-        autoRows: '200px',
-        isLazy: true,
-        children: [],
-      }),
-      getLayoutChild: (data, frame) => {
-        const value = seriesName(frame);
-        const state = this.valueFilterState(by, value);
-        const panel: VizPanel = stackedBars(new SceneDataNode({ data: { ...data, series: [frame] } }), 'hidden')
-          .setTitle(value)
-          .setHeaderActions(
-            <>
-              <Button
-                key="include"
-                size="sm"
-                variant={state === 'include' ? 'primary' : 'secondary'}
-                fill={state === 'include' ? 'solid' : 'outline'}
-                onClick={() => this.toggleValueFilter(by, value, false)}
-              >
-                {state === 'include' ? 'Remove' : 'Include'}
-              </Button>
-              {by !== 'level' && (
-                <Button
-                  key="exclude"
-                  size="sm"
-                  variant={state === 'exclude' ? 'primary' : 'secondary'}
-                  fill={state === 'exclude' ? 'solid' : 'outline'}
-                  onClick={() => this.toggleValueFilter(by, value, true)}
-                >
-                  {state === 'exclude' ? 'Remove' : 'Exclude'}
-                </Button>
-              )}
-            </>
-          )
-          .build();
-        if (by === 'level') {
-          panel.onFieldConfigChange({
-            ...panel.state.fieldConfig,
-            defaults: {
-              ...panel.state.fieldConfig.defaults,
-              color: { mode: 'fixed' as never, fixedColor: levelColors[value] || levelColors.unknown },
-            },
-          });
-        }
-        return panel;
-      },
-    });
-    return new SceneFlexLayout({
-      direction: 'column',
-      children: [
-        new SceneFlexItem({ height: 220, body: summary }),
-        new SceneFlexItem({ body: repeater, minHeight: 200 }),
-      ],
+    return breakdownPanel({
+      source,
+      view,
+      by,
+      keys: view === 'labels' ? this.state.labels : this.state.fields,
+      primaryLabel: this.state.primaryLabel,
+      sort: this.state.sort,
+      valueSearch: this.state.valueSearch,
+      valueFilterState: (key, value) => this.valueFilterState(key, value),
+      onSelectKey: (key) => this.setView(view === 'labels' ? { labelBy: key } : { fieldBy: key }),
+      onToggleValueFilter: (key, value, exclude) => this.toggleValueFilter(key, value, exclude),
     });
   }
 

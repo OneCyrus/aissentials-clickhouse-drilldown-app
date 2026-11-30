@@ -1,3 +1,11 @@
+/*
+ * The data source lookups below use the synchronous DataSourceSrv on purpose. Its replacements in
+ * `@grafana/runtime/unstable` (getDataSourceInstanceSettings, getDataSourceInstance) first ship in
+ * Grafana 13.1, and the getList replacement (getDataSourceInstanceList) in 13.2, and all of them are
+ * async while this module's lookups are called from synchronous interpolation. The app supports
+ * Grafana >= 11.6, so the singleton stays until that floor rises; its deprecation is tracked here.
+ */
+/* eslint-disable @typescript-eslint/no-deprecated -- see the note above */
 import { DataSourceInstanceSettings } from '@grafana/data';
 import { getDataSourceSrv } from '@grafana/runtime';
 import { SceneObject, VariableValueOption } from '@grafana/scenes';

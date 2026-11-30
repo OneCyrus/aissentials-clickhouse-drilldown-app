@@ -175,9 +175,10 @@ const config = async (env: Env): Promise<Configuration> => {
           { from: '../CHANGELOG.md', to: '.', force: true },
           { from: '**/*.json', to: '.' },
           { from: '**/*.svg', to: '.', noErrorOnMissing: true },
-          { from: '**/*.png', to: '.', noErrorOnMissing: true },
           { from: '**/*.html', to: '.', noErrorOnMissing: true },
-          { from: 'img/**/*', to: '.', noErrorOnMissing: true },
+          // Only the screenshot referenced by plugin.json is packaged. The remaining
+          // screenshots are README-only and would each blow the per-asset size budget.
+          { from: 'img/screenshots/metrics-overview.png', to: '.' },
           { from: 'libs/**/*', to: '.', noErrorOnMissing: true },
           { from: 'static/**/*', to: '.', noErrorOnMissing: true },
           { from: '**/query_help.md', to: '.', noErrorOnMissing: true },
