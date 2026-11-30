@@ -1,12 +1,55 @@
-# Grafana with the ClickHouse data source and this app (built into dist/ by `npm run dev`).
-# Add a ClickHouse data source pointing at your OpenTelemetry data, then open Drilldown.
+# Grafana with the ClickHouse data source, a seeded OpenTelemetry database and this app.
+# Build the app first (`npm run build`), then `docker compose up -d --wait` and open
+# http://localhost:3000/a/aissentials-clickhousedrilldown-app. `npm run dev` rebuilds on change.
 services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    ports:
+      - '8123:8123'
+      - '9000:9000'
+    environment:
+      # Recent server images refuse the default user without a password, so set one for both the
+      # server and the provisioned data source.
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: clickhouse
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    healthcheck:
+      test: ['CMD', 'clickhouse-client', '--password', 'clickhouse', '--query', 'SELECT 1']
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  # Creates the exporter schema and the seed data on every start, so the timestamps the tests
+  # assert on are always inside the dashboards' time range.
+  clickhouse-seed:
+    image: clickhouse/clickhouse-server:25.8
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    volumes:
+      - ./docker/clickhouse/init:/seed:ro
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        clickhouse-client --host clickhouse --password clickhouse --multiquery --queries-file /seed/01-schema.sql &&
+        clickhouse-client --host clickhouse --password clickhouse --multiquery --queries-file /seed/02-seed.sql
+
   grafana:
     image: grafana/grafana:13.3.0
     ports:
       - '3000:3000'
+    depends_on:
+      clickhouse-seed:
+        condition: service_completed_successfully
     volumes:
       - ./dist:/var/lib/grafana/plugins/aissentials-clickhousedrilldown-app
       - ./docker/grafana.ini:/etc/grafana/grafana.ini
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning
     environment:
-      GF_INSTALL_PLUGINS: grafana-clickhouse-datasource
+      # Pinned, so a run does not depend on whatever version the catalog serves that day.
+      GF_INSTALL_PLUGINS: grafana-clickhouse-datasource 4.24.0
+
+volumes:
+  clickhouse-data:
